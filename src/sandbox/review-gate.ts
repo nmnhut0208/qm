@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { DeployFile } from "../deploy/deploy-service.ts";
 import type { ExecResult, Sandbox, SandboxHandle } from "./sandbox.ts";
 
-const GATE = readFileSync(new URL("./review-gate.sh", import.meta.url));
+const GATE = readFileSync(new URL("./review-gate.sh", import.meta.url), "utf8");
 const HOOKS = [
   "applypatch-msg",
   "pre-applypatch",
@@ -36,10 +36,12 @@ const HOOKS = [
 
 const INSTALL = [
   `d="$HOME/.secure-coder"`,
-  `mkdir -p "$d/hooks" && printf '%s' ${GATE.toString("base64")} | base64 -d >"$d/gate.next" || exit 1`,
-  `chmod 555 "$d/gate.next" && mv -f "$d/gate.next" "$d/gate" || exit 1`,
-  `for h in ${HOOKS.join(" ")}; do ln -sf ../gate "$d/hooks/$h" || exit 1; done`,
-  `[ "$(git config --type=path --get core.hooksPath)" = "$d/hooks" ] || { echo "git does not take its hooks path from the environment" >&2; exit 1; }`,
+  `mkdir -p "$d/hooks" && cat >"$d/gate.$$" <<'SECURE_CODER_GATE' || exit 1`,
+  GATE.trimEnd(),
+  `SECURE_CODER_GATE`,
+  `chmod 555 "$d/gate.$$" && mv -f "$d/gate.$$" "$d/gate" || exit 1`,
+  `for h in ${HOOKS.join(" ")}; do [ "$(readlink "$d/hooks/$h" 2>/dev/null)" = ../gate ] || ln -sf ../gate "$d/hooks/$h" || exit 1; done`,
+  `[ -x "$d/hooks/pre-push" ] && [ "$(git config --type=path --get core.hooksPath)" = "$d/hooks" ] || { echo "git will not run the review gate on this computer: $(git --version 2>&1) reads hooks path '$(git config --type=path --get core.hooksPath 2>&1)'. It needs git 2.31 or newer and an executable $d" >&2; exit 1; }`,
 ].join("\n");
 
 export const REVIEW_GATE_ENV = {

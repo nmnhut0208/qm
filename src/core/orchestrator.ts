@@ -106,7 +106,6 @@ import { supportsScopeProfile } from "../sandbox/sandbox.ts";
 import { firedByPoll } from "../triggers/run-trigger.ts";
 import { askResolutionEvents, type KeychainAsk } from "../credentials/keychain.ts";
 import { configuredConnectorProviders } from "../credentials/connector-status.ts";
-import type { FeatureName } from "../feature-flags.ts";
 import { estimateCostUsd } from "../ratelimit/budget.ts";
 import { createSpendLimits, spendLimitNote } from "../ratelimit/spend-limits.ts";
 import { CAPABILITY_TTL_MS, isValidCapabilityTimezone, type CapabilityClaims } from "../auth/capability-token.ts";
@@ -1061,15 +1060,14 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         attributes: countSkills,
       });
       void skillSources.catch(() => undefined);
-      const [configuredProviders, features] = await Promise.all([
+      const [configuredProviders, reviewGate] = await Promise.all([
         !external && deps.resolveConnectorClient
           ? configuredConnectorProviders(deps.resolveConnectorClient).catch(
               swallowAs("orchestrator: configured connector providers", []),
             )
           : [],
-        deps.featureFlags?.enabledFor(personalScope(actor.id)) ?? new Set<FeatureName>(),
+        deps.featureFlags?.enabled("secure_coder", personalScope(actor.id)) ?? false,
       ]);
-      const reviewGate = features.has("secure_coder");
       const {
         aclGrantedServiceCredSlugs,
         orgWideAudience,
@@ -1094,7 +1092,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         context,
         configuredProviders,
         appConnections,
-        features,
+        reviewGate,
         securityPolicy,
         enforceScreen,
         classifyAs,
@@ -1111,7 +1109,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         skillSourceContext.skills,
         configuredProviders,
         appConnections,
-        features,
+        reviewGate,
       );
       turnContextBlocks["Skills"] = skillsIndex(nativeSkills);
       const transferId = turnFileId(input.runId, input.attempt);

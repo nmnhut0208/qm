@@ -18,7 +18,6 @@ import { hashId } from "../../util/crypto.ts";
 import type { PersonaForTurn } from "../../personas/persona-service.ts";
 import { deliveryMenu } from "./prompt-blocks.ts";
 import type { OrchestratorDeps, OrchestratorInput } from "./types.ts";
-import { featureForSkill, type FeatureName } from "../../feature-flags.ts";
 
 export const MAX_AUTO_ATTACHMENT_SCREEN_BYTES = 12_000;
 
@@ -43,7 +42,7 @@ export function stripAckPrefix(text: string, ack: string | undefined): string {
   return lead.slice(ack.length).trimStart();
 }
 
-const CONNECTOR_SKILLS: Readonly<Record<string, { provider: string; appConnection?: true }>> = {
+const GATED_SKILLS: Readonly<Record<string, { provider: string; appConnection?: true } | "review-gate">> = {
   dropbox: { provider: "dropbox", appConnection: true },
   "email-draft-in-voice": { provider: "google" },
   "email-voice-profile": { provider: "google" },
@@ -51,6 +50,7 @@ const CONNECTOR_SKILLS: Readonly<Record<string, { provider: string; appConnectio
   "google-workspace": { provider: "google", appConnection: true },
   linear: { provider: "linear", appConnection: true },
   "morning-digest": { provider: "x" },
+  "secure-coder": "review-gate",
   "slack-drafts": { provider: "slack" },
   x: { provider: "x" },
   zoom: { provider: "zoom", appConnection: true },
@@ -60,14 +60,12 @@ export function filterAvailableSkills(
   resolved: SkillResolution[],
   availableProviders: readonly string[],
   appConnections: boolean,
-  features: ReadonlySet<FeatureName>,
+  reviewGate: boolean,
 ): SkillResolution[] {
   const available = new Set(availableProviders);
   return resolved.filter((entry) => {
-    const name = entry.skill?.manifest.name ?? "";
-    const feature = featureForSkill(name);
-    if (feature && !features.has(feature)) return false;
-    const skill = CONNECTOR_SKILLS[name];
+    const skill = GATED_SKILLS[entry.skill?.manifest.name ?? ""];
+    if (skill === "review-gate") return reviewGate;
     return !skill || available.has(skill.provider) || (appConnections && skill.appConnection === true);
   });
 }

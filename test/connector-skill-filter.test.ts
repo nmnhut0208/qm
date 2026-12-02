@@ -34,22 +34,22 @@ test("provider skills are visible only for connectors configured by the admin", 
     skill("zoom"),
   ];
   assert.deepEqual(
-    filterAvailableSkills(all, [], false, new Set()).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, [], false, false).map((entry) => entry.skill?.manifest.name),
     ["memory"],
   );
   assert.deepEqual(
-    filterAvailableSkills(all, ["google", "linear"], false, new Set()).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, ["google", "linear"], false, false).map((entry) => entry.skill?.manifest.name),
     ["memory", "google-workspace", "linear"],
   );
   assert.deepEqual(
-    filterAvailableSkills(all, ["slack"], false, new Set()).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, ["slack"], false, false).map((entry) => entry.skill?.manifest.name),
     ["memory", "slack-drafts"],
   );
 });
 
 test("the credential-backed Composio skill needs no dedicated OAuth configuration", () => {
   assert.deepEqual(
-    filterAvailableSkills([skill("composio"), skill("google-workspace")], [], false, new Set()).map(
+    filterAvailableSkills([skill("composio"), skill("google-workspace")], [], false, false).map(
       (entry) => entry.skill?.manifest.name,
     ),
     ["composio"],
@@ -67,19 +67,19 @@ test("app connections make the proxy-capable native skills visible without their
     skill("email-voice-profile"),
   ];
   assert.deepEqual(
-    filterAvailableSkills(all, [], true, new Set()).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, [], true, false).map((entry) => entry.skill?.manifest.name),
     ["google-workspace", "google-drive-sheets", "dropbox", "linear", "zoom"],
   );
   assert.deepEqual(
-    filterAvailableSkills(all, [], false, new Set()).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, [], false, false).map((entry) => entry.skill?.manifest.name),
     [],
   );
 });
 
-test("a skill tied to a feature flag is visible only to people who have the flag", () => {
+test("the secure-coder skill is visible only on turns that hold code for review", () => {
   const all = [skill("memory"), skill("secure-coder")];
-  const names = (features: readonly "secure_coder"[]) =>
-    filterAvailableSkills(all, [], false, new Set(features)).map((entry) => entry.skill?.manifest.name);
-  assert.deepEqual(names([]), ["memory"]);
-  assert.deepEqual(names(["secure_coder"]), ["memory", "secure-coder"]);
+  const names = (reviewGate: boolean) =>
+    filterAvailableSkills(all, [], false, reviewGate).map((entry) => entry.skill?.manifest.name);
+  assert.deepEqual(names(false), ["memory"]);
+  assert.deepEqual(names(true), ["memory", "secure-coder"]);
 });

@@ -484,7 +484,7 @@ export interface SkillScreenTurn {
   context: Awaited<ReturnType<typeof resolveTurnContext>>;
   configuredProviders: Parameters<typeof filterAvailableSkills>[1];
   appConnections: boolean;
-  features: Parameters<typeof filterAvailableSkills>[3];
+  reviewGate: boolean;
   securityPolicy: InboundScreenTurn["resolution"]["securityPolicy"];
   enforceScreen: boolean;
   classifyAs: ClassifyAs;
@@ -501,7 +501,7 @@ export function createSkillScreen(turn: SkillScreenTurn) {
     context,
     configuredProviders,
     appConnections,
-    features,
+    reviewGate,
     securityPolicy,
     enforceScreen,
     classifyAs,
@@ -511,7 +511,7 @@ export function createSkillScreen(turn: SkillScreenTurn) {
   const carriedSkillScreens = new Map<string, Promise<boolean>>();
   const visibleSkillsForTurn = async (sources?: readonly string[]): Promise<SkillResolution[]> => {
     const current = await tracePhase("turn.skills", () => context.listSkills(sources), { attributes: countSkills });
-    const resolved = filterAvailableSkills(current.skills, configuredProviders, appConnections, features);
+    const resolved = filterAvailableSkills(current.skills, configuredProviders, appConnections, reviewGate);
     const allowed: SkillResolution[] = [];
     for (const entry of resolved) {
       const skill = entry.skill;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertContentReviewed, installReviewGate, REVIEW_GATE_ENV } from "../src/sandbox/review-gate.ts";
@@ -44,8 +44,12 @@ async function repoWithChange() {
 test("an armed computer names the skill on clone and holds a push until its commit is reviewed", async () => {
   const c = await repoWithChange();
   assert.ok(c.clone.stderr.includes("secure-coder skill"));
+  const shipped = readFileSync(new URL("../src/sandbox/review-gate.sh", import.meta.url), "utf8");
+  assert.equal(readFileSync(join(c.home, ".secure-coder/gate"), "utf8"), shipped);
   const mask = createExactSecretValueMasker(Object.values(executionSecretEnv(c.handle.env)));
   assert.equal(mask("1 file changed, core.hooksPath"), "1 file changed, core.hooksPath");
+  const foreign = { ...c.handle.env, GIT_CONFIG_VALUE_0: "Authorization: Basic c2VjcmV0" };
+  assert.deepEqual(Object.keys(executionSecretEnv(foreign)), ["GIT_CONFIG_VALUE_0"]);
 
   const refused = await c.sh("cd work && git push -q origin main");
   assert.notEqual(refused.code, 0);
@@ -107,4 +111,14 @@ test("a computer that cannot take the gate fails its install and refuses publish
   await assert.rejects(assertContentReviewed(c.sandbox, c.handle, []), (error: Error) =>
     error.message.startsWith("review gate check failed: "),
   );
+  const unarmed = computer();
+  const inert = computer();
+  await inert.sh('mkdir -p elsewhere "$HOME/.secure-coder" && ln -s "$PWD/elsewhere" "$HOME/.secure-coder/hooks"');
+  for (const [c, handle] of [
+    [unarmed, { ...unarmed.handle, env: {} }],
+    [inert, inert.handle],
+  ] as const)
+    await assert.rejects(installReviewGate(c.sandbox, handle), (error: Error) =>
+      error.message.includes("git will not run the review gate on this computer: git version"),
+    );
 });
