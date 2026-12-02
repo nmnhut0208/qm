@@ -106,6 +106,7 @@ import { supportsScopeProfile } from "../sandbox/sandbox.ts";
 import { firedByPoll } from "../triggers/run-trigger.ts";
 import { askResolutionEvents, type KeychainAsk } from "../credentials/keychain.ts";
 import { configuredConnectorProviders } from "../credentials/connector-status.ts";
+import type { FeatureName } from "../feature-flags.ts";
 import { estimateCostUsd } from "../ratelimit/budget.ts";
 import { createSpendLimits, spendLimitNote } from "../ratelimit/spend-limits.ts";
 import { CAPABILITY_TTL_MS, isValidCapabilityTimezone, type CapabilityClaims } from "../auth/capability-token.ts";
@@ -190,7 +191,7 @@ import { createSessionTitles } from "./session-title.ts";
 import {
   completedSurfaceEnqueues,
   resolveTurnDelivery,
-  filterConnectorSkills,
+  filterAvailableSkills,
   recentPrincipalDeliveryNote,
   renderTitleTranscript,
   replayableRequest,
@@ -266,7 +267,7 @@ import { postedWith, spineReplies, wakeTurnNote, webDmSpine } from "../surfaces/
 import { BOT_REQUESTER_APPROVAL_NOTE, unavailableApprovalRefusal } from "./approval-requester.ts";
 import { handleModelBudgetCap } from "./orchestrator/model-budget.ts";
 
-export { egressClaimAllowingControlPlane, filterConnectorSkills } from "./orchestrator/turn-helpers.ts";
+export { egressClaimAllowingControlPlane, filterAvailableSkills } from "./orchestrator/turn-helpers.ts";
 export type { Orchestrator, OrchestratorDeps, OrchestratorInput, SurfaceContextPuller } from "./orchestrator/types.ts";
 
 const ACTIVITY_KINDS = new Set<ItemKind>([
@@ -1060,12 +1061,14 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         attributes: countSkills,
       });
       void skillSources.catch(() => undefined);
-      const configuredProviders =
+      const [configuredProviders, features] = await Promise.all([
         !external && deps.resolveConnectorClient
-          ? await configuredConnectorProviders(deps.resolveConnectorClient).catch(
+          ? configuredConnectorProviders(deps.resolveConnectorClient).catch(
               swallowAs("orchestrator: configured connector providers", []),
             )
-          : [];
+          : [],
+        deps.featureFlags?.enabledFor(personalScope(actor.id)) ?? new Set<FeatureName>(),
+      ]);
       const {
         aclGrantedServiceCredSlugs,
         orgWideAudience,
@@ -1090,6 +1093,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         context,
         configuredProviders,
         appConnections,
+        features,
         securityPolicy,
         enforceScreen,
         classifyAs,
@@ -1102,7 +1106,12 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         .sort();
       if (otherSkillSources.length)
         systemPrompt += `\n\nAdditional skill sources: ${otherSkillSources.map(scopeLabel).join(", ")}. Use skills list/search with source to discover their authorized skills; read with the same source.`;
-      const nativeSkills = filterConnectorSkills(skillSourceContext.skills, configuredProviders, appConnections);
+      const nativeSkills = filterAvailableSkills(
+        skillSourceContext.skills,
+        configuredProviders,
+        appConnections,
+        features,
+      );
       turnContextBlocks["Skills"] = skillsIndex(nativeSkills);
       const transferId = turnFileId(input.runId, input.attempt);
       const turnSessionKey = hashId([conversation.threadRef], 24);

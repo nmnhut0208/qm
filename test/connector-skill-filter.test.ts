@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterConnectorSkills } from "../src/core/orchestrator.ts";
+import { filterAvailableSkills } from "../src/core/orchestrator.ts";
 import type { SkillResolution } from "../src/skills/skill-store.ts";
 import { scopeId } from "../src/types.ts";
 
@@ -34,22 +34,22 @@ test("provider skills are visible only for connectors configured by the admin", 
     skill("zoom"),
   ];
   assert.deepEqual(
-    filterConnectorSkills(all, [], false).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, [], false, new Set()).map((entry) => entry.skill?.manifest.name),
     ["memory"],
   );
   assert.deepEqual(
-    filterConnectorSkills(all, ["google", "linear"], false).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, ["google", "linear"], false, new Set()).map((entry) => entry.skill?.manifest.name),
     ["memory", "google-workspace", "linear"],
   );
   assert.deepEqual(
-    filterConnectorSkills(all, ["slack"], false).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, ["slack"], false, new Set()).map((entry) => entry.skill?.manifest.name),
     ["memory", "slack-drafts"],
   );
 });
 
 test("the credential-backed Composio skill needs no dedicated OAuth configuration", () => {
   assert.deepEqual(
-    filterConnectorSkills([skill("composio"), skill("google-workspace")], [], false).map(
+    filterAvailableSkills([skill("composio"), skill("google-workspace")], [], false, new Set()).map(
       (entry) => entry.skill?.manifest.name,
     ),
     ["composio"],
@@ -67,11 +67,19 @@ test("app connections make the proxy-capable native skills visible without their
     skill("email-voice-profile"),
   ];
   assert.deepEqual(
-    filterConnectorSkills(all, [], true).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, [], true, new Set()).map((entry) => entry.skill?.manifest.name),
     ["google-workspace", "google-drive-sheets", "dropbox", "linear", "zoom"],
   );
   assert.deepEqual(
-    filterConnectorSkills(all, [], false).map((entry) => entry.skill?.manifest.name),
+    filterAvailableSkills(all, [], false, new Set()).map((entry) => entry.skill?.manifest.name),
     [],
   );
+});
+
+test("a skill tied to a feature flag is visible only to people who have the flag", () => {
+  const all = [skill("memory"), skill("secure-coder")];
+  const names = (features: readonly "secure_coder"[]) =>
+    filterAvailableSkills(all, [], false, new Set(features)).map((entry) => entry.skill?.manifest.name);
+  assert.deepEqual(names([]), ["memory"]);
+  assert.deepEqual(names(["secure_coder"]), ["memory", "secure-coder"]);
 });

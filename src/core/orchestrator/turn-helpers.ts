@@ -18,6 +18,7 @@ import { hashId } from "../../util/crypto.ts";
 import type { PersonaForTurn } from "../../personas/persona-service.ts";
 import { deliveryMenu } from "./prompt-blocks.ts";
 import type { OrchestratorDeps, OrchestratorInput } from "./types.ts";
+import type { FeatureName } from "../../feature-flags.ts";
 
 export const MAX_AUTO_ATTACHMENT_SCREEN_BYTES = 12_000;
 
@@ -55,14 +56,17 @@ const CONNECTOR_SKILLS: Readonly<Record<string, { provider: string; appConnectio
   zoom: { provider: "zoom", appConnection: true },
 };
 
-export function filterConnectorSkills(
+export function filterAvailableSkills(
   resolved: SkillResolution[],
   availableProviders: readonly string[],
   appConnections: boolean,
+  features: ReadonlySet<FeatureName>,
 ): SkillResolution[] {
   const available = new Set(availableProviders);
   return resolved.filter((entry) => {
-    const skill = CONNECTOR_SKILLS[entry.skill?.manifest.name ?? ""];
+    const name = entry.skill?.manifest.name ?? "";
+    if (name === "secure-coder" && !features.has("secure_coder")) return false;
+    const skill = CONNECTOR_SKILLS[name];
     return !skill || available.has(skill.provider) || (appConnections && skill.appConnection === true);
   });
 }

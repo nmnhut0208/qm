@@ -40,6 +40,10 @@ export const FEATURES = {
   },
   external_app_sharing: { label: "External app sharing (public links, outside emails)" },
   loop_triage: { label: "Loop triage (prioritize and consolidate)" },
+  secure_coder: {
+    label: "Secure coder",
+    hint: "Shows the selected people's agent the secure-coder skill, which holds their code changes to security guardrails. Applies on their next turn.",
+  },
   team_scopes: { label: "Team scopes" },
   ui_canvas: {
     label: "UI canvas and UI state (agent code runs in the page)",

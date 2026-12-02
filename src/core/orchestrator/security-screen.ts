@@ -34,7 +34,7 @@ import type { resolveTurnContext } from "../../resolution/turn-context.ts";
 import { securityScreenChunks } from "../../security/security-posture.ts";
 import type { SkillResolution } from "../../skills/skill-store.ts";
 import { hashId } from "../../util/crypto.ts";
-import { filterConnectorSkills, loadActiveBundles } from "./turn-helpers.ts";
+import { filterAvailableSkills, loadActiveBundles } from "./turn-helpers.ts";
 import type { OrchestratorDeps, OrchestratorInput } from "./types.ts";
 import type { Session } from "../../types.ts";
 import { SECURITY_TOOL_RESULT_QUARANTINE } from "../../audit/audit-log.ts";
@@ -482,8 +482,9 @@ export interface SkillScreenTurn {
   actor: OrchestratorInput["actor"];
   scopeId: ScopeId;
   context: Awaited<ReturnType<typeof resolveTurnContext>>;
-  configuredProviders: Parameters<typeof filterConnectorSkills>[1];
+  configuredProviders: Parameters<typeof filterAvailableSkills>[1];
   appConnections: boolean;
+  features: Parameters<typeof filterAvailableSkills>[3];
   securityPolicy: InboundScreenTurn["resolution"]["securityPolicy"];
   enforceScreen: boolean;
   classifyAs: ClassifyAs;
@@ -500,6 +501,7 @@ export function createSkillScreen(turn: SkillScreenTurn) {
     context,
     configuredProviders,
     appConnections,
+    features,
     securityPolicy,
     enforceScreen,
     classifyAs,
@@ -509,7 +511,7 @@ export function createSkillScreen(turn: SkillScreenTurn) {
   const carriedSkillScreens = new Map<string, Promise<boolean>>();
   const visibleSkillsForTurn = async (sources?: readonly string[]): Promise<SkillResolution[]> => {
     const current = await tracePhase("turn.skills", () => context.listSkills(sources), { attributes: countSkills });
-    const resolved = filterConnectorSkills(current.skills, configuredProviders, appConnections);
+    const resolved = filterAvailableSkills(current.skills, configuredProviders, appConnections, features);
     const allowed: SkillResolution[] = [];
     for (const entry of resolved) {
       const skill = entry.skill;
