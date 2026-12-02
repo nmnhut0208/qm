@@ -11,6 +11,9 @@ const NON_SECRET_ENV_KEYS = new Set([
   "NO_PROXY",
   "no_proxy",
   "GIT_HTTP_PROXY_AUTHMETHOD",
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_KEY_0",
+  "GIT_CONFIG_VALUE_0",
   "NODE_USE_ENV_PROXY",
 ]);
 

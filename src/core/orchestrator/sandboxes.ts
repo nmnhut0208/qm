@@ -21,6 +21,7 @@ import { leaseLapsed } from "../../runs/run-store.ts";
 import { finishProcessCredentials } from "../../credentials/execute-files.ts";
 import type { SkillResolution } from "../../skills/skill-store.ts";
 import { createTurnSkills } from "../../skills/turn-skills.ts";
+import { installReviewGate, REVIEW_GATE_ENV } from "../../sandbox/review-gate.ts";
 import { errMessage, swallow, swallowAs } from "../../util/errors.ts";
 import { sleep } from "../../util/async.ts";
 import { tracePhase } from "../../../plugins/chassis/src/error-reporting.ts";
@@ -62,6 +63,7 @@ export interface TurnSandboxContext {
   egressTokenForPolicy: (policy: Resolution["egress"]) => Promise<string | undefined>;
   openResourceAccess?: boolean;
   visibleSkillsForTurn: (sources?: readonly string[]) => Promise<SkillResolution[]>;
+  reviewGate: boolean;
 }
 
 async function retried(label: string, attempt: () => Promise<void>): Promise<void> {
@@ -92,6 +94,7 @@ interface TurnPool {
   holdResource: (handle: SandboxHandle) => Promise<void>;
   notePersonUse: (handle: SandboxHandle) => Promise<void>;
   prepareTurnFiles: (handle: SandboxHandle) => Promise<void>;
+  armGate: (handle: SandboxHandle) => Promise<void>;
   finishProcess: (handle: SandboxHandle, processId: string) => Promise<void>;
   accessResource: (id: string) => Promise<SandboxAccessPlan>;
 }
@@ -266,7 +269,7 @@ async function openScoped(t: TurnPool, slot: Slot, eager: boolean): Promise<Sand
 
 function openScratch(t: TurnPool): Promise<SandboxHandle> {
   const { deps, memoryScopeId } = t.ctx;
-  const { pool, turnAccess, audit, scratchKey } = t;
+  const { pool, turnAccess, audit, scratchKey, armGate } = t;
   const cached = pool.get(SCRATCH);
   if (cached?.opening) return cached.opening;
   if (cached?.handles.length)
@@ -280,6 +283,7 @@ function openScratch(t: TurnPool): Promise<SandboxHandle> {
         const handle = await deps.sandbox.provision(memoryScopeId, { ...turnAccess, scratch: { key: scratchKey() } });
         slot.handles.push(handle);
         audit("scratch.provision_ready", handle);
+        await armGate(handle);
         return handle;
       } catch (error) {
         if (error instanceof SandboxProvisionCleanupError) slot.handles.push(error.handle);
@@ -296,8 +300,8 @@ async function openResource(
   input: string | SandboxAccessPlan,
   authorize?: (access: SandboxAccessPlan) => void,
 ): Promise<SandboxHandle> {
-  const { deps, connectorEnv, egressTokenForTurn, egressTokenForPolicy } = t.ctx;
-  const { pool, writableScopeId, accessResource, holdResource, notePersonUse, prepareTurnFiles } = t;
+  const { deps, connectorEnv, egressTokenForTurn, egressTokenForPolicy, reviewGate } = t.ctx;
+  const { pool, writableScopeId, accessResource, holdResource, notePersonUse, prepareTurnFiles, armGate } = t;
   const access = typeof input === "string" ? await accessResource(input) : input;
   const { resource, crossScope, egress, credentialScopeId } = access;
   const key = `sandbox:${resource.id}`;
@@ -314,16 +318,18 @@ async function openResource(
     key,
     async (slot) => {
       const egressToken = crossScope ? await egressTokenForPolicy(egress) : egressTokenForTurn;
+      const gateEnv = reviewGate ? REVIEW_GATE_ENV : undefined;
+      const env = crossScope ? gateEnv : connectorEnv;
       const handle = await deps.sandbox.provision(crossScope ? resource.ownerScopeId : writableScopeId, {
         sandboxId: resource.id,
-        ...(!crossScope ? { env: connectorEnv } : {}),
+        ...(env ? { env } : {}),
         egress,
         ...(egressToken ? { egressToken } : {}),
       });
       slot.handles.push(handle);
       await holdResource(handle);
       await notePersonUse(handle);
-      if (!crossScope) await prepareTurnFiles(handle);
+      await (crossScope ? armGate(handle) : prepareTurnFiles(handle));
       return handle;
     },
     { policy },
@@ -347,8 +353,10 @@ export function createTurnSandboxes(ctx: TurnSandboxContext) {
     egressTokenForTurn,
     openResourceAccess,
     visibleSkillsForTurn,
+    reviewGate,
   } = ctx;
 
+  if (reviewGate) Object.assign(connectorEnv, REVIEW_GATE_ENV);
   const isolation = session.spawnMeta?.isolation;
   const boundSandboxId = swarmSandboxId ?? isolation?.sandboxId;
   const botMayUse = input.botActor
@@ -463,8 +471,11 @@ export function createTurnSandboxes(ctx: TurnSandboxContext) {
     provision,
   });
 
+  const armGate = async (handle: SandboxHandle): Promise<void> => {
+    if (reviewGate) await installReviewGate(deps.sandbox, handle);
+  };
   const prepareTurnFiles = async (handle: SandboxHandle): Promise<void> => {
-    await turnSkills.pruneSkills(handle);
+    await Promise.all([turnSkills.pruneSkills(handle), armGate(handle)]);
   };
   const turnPool: TurnPool = {
     ctx,
@@ -481,6 +492,7 @@ export function createTurnSandboxes(ctx: TurnSandboxContext) {
     holdResource,
     notePersonUse,
     prepareTurnFiles,
+    armGate,
     finishProcess,
     accessResource,
   };

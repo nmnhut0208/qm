@@ -42,7 +42,7 @@ export const FEATURES = {
   loop_triage: { label: "Loop triage (prioritize and consolidate)" },
   secure_coder: {
     label: "Secure coder",
-    hint: "Shows the selected people's agent the secure-coder skill, which holds their code changes to security guardrails. Applies on their next turn.",
+    hint: "Shows the selected people's agent the secure-coder skill and holds their code on the agent's computers until it is reviewed: a git push or an app publish from one is refused until a review of that exact content is recorded. Applies on their next turn. A rollout flag: it is removed once this is on for the whole organization.",
   },
   team_scopes: { label: "Team scopes" },
   ui_canvas: {
@@ -58,6 +58,12 @@ export const FEATURES = {
 } as const satisfies Record<string, { label: string; personalOnly?: boolean; hint?: string }>;
 export type FeatureName = keyof typeof FEATURES;
 export const FEATURE_NAMES = Object.keys(FEATURES) as FeatureName[];
+
+const SKILL_FEATURES = new Map<string, FeatureName>([["secure-coder", "secure_coder"]]);
+
+export function featureForSkill(skillName: string): FeatureName | undefined {
+  return SKILL_FEATURES.get(skillName);
+}
 
 export interface FeatureFlagRecord {
   featureName: FeatureName;

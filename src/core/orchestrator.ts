@@ -1069,6 +1069,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           : [],
         deps.featureFlags?.enabledFor(personalScope(actor.id)) ?? new Set<FeatureName>(),
       ]);
+      const reviewGate = features.has("secure_coder");
       const {
         aclGrantedServiceCredSlugs,
         orgWideAudience,
@@ -1484,6 +1485,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         egressTokenForPolicy,
         openResourceAccess: !external && (personAuthorityTurn || openOwnerKeychain),
         visibleSkillsForTurn,
+        reviewGate,
       });
       if (input.shutdown?.aborted)
         return { status: "queued", sessionId: session.id, ...(input.runId ? { runId: input.runId } : {}) };
@@ -1811,6 +1813,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         const turnMcpTools = connectorTurn ? context.mcpTools(personAuthority, mcpToolsReady) : undefined;
         const baseTools = createToolContext({
           tenant,
+          reviewGate,
           desktopCall: mayDriveDesktop(input)
             ? desktopCallFor(
                 { bus: deps.sessionStateBus, uiState: deps.uiState, signals: deps.signals },

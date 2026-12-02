@@ -18,7 +18,7 @@ import { hashId } from "../../util/crypto.ts";
 import type { PersonaForTurn } from "../../personas/persona-service.ts";
 import { deliveryMenu } from "./prompt-blocks.ts";
 import type { OrchestratorDeps, OrchestratorInput } from "./types.ts";
-import type { FeatureName } from "../../feature-flags.ts";
+import { featureForSkill, type FeatureName } from "../../feature-flags.ts";
 
 export const MAX_AUTO_ATTACHMENT_SCREEN_BYTES = 12_000;
 
@@ -65,7 +65,8 @@ export function filterAvailableSkills(
   const available = new Set(availableProviders);
   return resolved.filter((entry) => {
     const name = entry.skill?.manifest.name ?? "";
-    if (name === "secure-coder" && !features.has("secure_coder")) return false;
+    const feature = featureForSkill(name);
+    if (feature && !features.has(feature)) return false;
     const skill = CONNECTOR_SKILLS[name];
     return !skill || available.has(skill.provider) || (appConnections && skill.appConnection === true);
   });
