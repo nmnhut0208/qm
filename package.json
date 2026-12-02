@@ -51,6 +51,7 @@
     "livetest": "node scripts/api-livetest.ts",
     "bench:compaction": "node --env-file-if-exists=.env scripts/compaction-bench.ts",
     "bench:memory": "node --env-file-if-exists=.env scripts/memory-bench.ts",
+    "bench:secure-coder": "node --env-file-if-exists=.env scripts/secure-coder-bench.ts",
     "prepare": "node .husky/install.mjs",
     "typecheck": "tsrs --noEmit",
     "typecheck:contract": "tsrs -p tsconfig.contract.json",
