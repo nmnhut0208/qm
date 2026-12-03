@@ -12,12 +12,13 @@ import type { ToolContext } from "../src/tools/primitives.ts";
 
 const run = promisify(execFile);
 
-async function machine() {
+async function machine(skillBody: string | null = null) {
   const dir = await mkdtemp(join(tmpdir(), "qm-code-"));
   const scripts: string[] = [];
   const hooks: { beforeSplice?: () => Promise<void> } = {};
   const ref: ToolContextRef = {
     current: {
+      skill: async () => ({ content: skillBody, sourceScopeId: null }),
       async execute(command: string) {
         scripts.push(command);
         if (command.includes("changed on the computer after it was read")) await hooks.beforeSplice?.();
@@ -144,6 +145,30 @@ test("the first edit in a repo each turn saves a checkpoint of the work tree, un
     assert.ok(refs.includes(commit));
     const second = await m.call("write", { path: "b.txt", content: "new\n" });
     assert.ok(!second.includes("checkpoint"), "one checkpoint per repo per turn");
+  } finally {
+    await m.done();
+  }
+});
+
+test("the coding skill and AGENTS.md attach on a turn's first code call, unless still in context", async () => {
+  const m = await machine("coding rules");
+  try {
+    await run("git", ["init", "-q"], { cwd: m.dir });
+    await writeFile(join(m.dir, "AGENTS.md"), "root rules\n");
+    const context: string[] = [];
+    m.ref.contextHas = (needle) => context.some((t) => t.includes(needle));
+    const turn = (path: string) => {
+      m.ref.codingSkillShown = m.ref.repoGuidesShown = undefined;
+      return m.call("read", { path });
+    };
+    const first = await turn("/no/such.txt");
+    assert.ok(first.includes("no such file") && first.endsWith("coding rules"));
+    const second = await m.call("read", { path: "AGENTS.md" });
+    assert.ok(second.includes("[repository instructions") && !second.includes("coding rules"));
+    context.push(first, second);
+    assert.equal(await turn("AGENTS.md"), "1\troot rules");
+    context.length = 0;
+    assert.ok((await turn("AGENTS.md")).endsWith("coding rules"));
   } finally {
     await m.done();
   }
