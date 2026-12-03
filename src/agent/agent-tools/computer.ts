@@ -93,10 +93,13 @@ export function computerTools(kit: ToolKit) {
       ...scopeNote,
       ...(params.sandbox_id !== undefined ? { sandbox_id: params.sandbox_id } : {}),
     });
+    const requestedTimeout = params.timeout_seconds ?? execTimeoutSec;
+    const timeoutSeconds = ref.turnClock?.capSeconds(requestedTimeout) ?? requestedTimeout;
+    const cappedTimeout = timeoutSeconds < requestedTimeout;
     try {
       const execOpts = {
         ...(params.sandbox_id !== undefined ? { sandboxId: params.sandbox_id } : {}),
-        ...(params.timeout_seconds !== undefined ? { timeoutSeconds: params.timeout_seconds } : {}),
+        ...(params.timeout_seconds !== undefined || cappedTimeout ? { timeoutSeconds } : {}),
         ...(route?.scratch ? { scratch: true } : {}),
         ...(params.credentials?.length ? { credentials: params.credentials } : {}),
         ...(ref.abortSignal ? { signal: ref.abortSignal } : {}),
@@ -120,7 +123,7 @@ export function computerTools(kit: ToolKit) {
           content: [
             {
               type: "text" as const,
-              text: `${placePrefix}${parts}\n[exit ${r.code}${r.timedOut ? " timed-out" : ""}]${pressureNote}`,
+              text: `${placePrefix}${parts}\n[exit ${r.code}${r.timedOut ? " timed-out" : ""}${r.timedOut && cappedTimeout ? `: capped to the ${timeoutSeconds}s left this turn` : ""}]${pressureNote}`,
             },
           ],
           details: r,
@@ -458,7 +461,8 @@ export function computerTools(kit: ToolKit) {
                 ...(waitSeconds !== undefined ? { waitSeconds } : {}),
               });
             const steered = ref.steered;
-            const deadline = Date.now() + (params.wait_seconds ?? 0) * 1000;
+            const waitSeconds = params.wait_seconds ?? 0;
+            const deadline = Date.now() + (ref.turnClock?.capSeconds(waitSeconds) ?? waitSeconds) * 1000;
             const pollUntilSteered = () => {
               const waiting = poll(Math.min(POLL_SLICE_SECONDS, Math.ceil(Math.max(0, deadline - Date.now()) / 1000)));
               void waiting.catch((error: unknown) => {

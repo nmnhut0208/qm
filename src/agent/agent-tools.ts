@@ -23,8 +23,15 @@ import { surfaceTool } from "./agent-tools/surface.ts";
 import { goalTools } from "./agent-tools/goal.ts";
 import { pageClientTools } from "./agent-tools/client.ts";
 import { mcpTools } from "./agent-tools/mcp.ts";
-import { withRetrySafety, withRuntimeBarrier, withToolApprovalGate, withToolSpan } from "./agent-tools/wrappers.ts";
+import {
+  withRetrySafety,
+  withRuntimeBarrier,
+  withToolApprovalGate,
+  withToolSpan,
+  withTurnClock,
+} from "./agent-tools/wrappers.ts";
 import type { SurfaceToolPrompt } from "../surfaces/registry.ts";
+import type { TurnClock } from "./turn-wall-clock.ts";
 
 export interface ToolContextRef {
   documents?: DocumentInput[];
@@ -86,6 +93,7 @@ export interface ToolContextRef {
   repoCheckpoints?: Set<string>;
   codingSkillShown?: boolean;
   contextHas?: (text: string) => boolean;
+  turnClock?: TurnClock;
 }
 
 export interface AgentToolsOptions {
@@ -248,9 +256,9 @@ export function createAgentTools(ref: ToolContextRef, opts?: AgentToolsOptions):
   );
   const clientNames = new Set(clientTools.map((tool) => tool.name));
   return active.map((tool) => {
-    const wrapped = withRuntimeBarrier(
-      withToolSpan(withToolApprovalGate(validateSandboxTool(tool, kit), kit), ref),
-      kit,
+    const wrapped = withTurnClock(
+      withRuntimeBarrier(withToolSpan(withToolApprovalGate(validateSandboxTool(tool, kit), kit), ref), kit),
+      ref,
     );
     return clientNames.has(tool.name) ? wrapped : withRetrySafety(wrapped, retryMarks);
   });
